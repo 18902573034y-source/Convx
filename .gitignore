@@ -99,7 +99,9 @@ output-metadata.json
 .vscode/
 
 # Binary files and core dumps
-/core
+/core/*
+!/core/netease/
+!/core/netease/**
 /core.*
 *.so
 *.bin

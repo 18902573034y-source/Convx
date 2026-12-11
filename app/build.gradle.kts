@@ -32,7 +32,7 @@ android {
     ndkVersion = "27.0.12077973"
 
     defaultConfig {
-        applicationId = "com.convx.music"
+        applicationId = "com.convx.netease"
         minSdk = 26
         targetSdk = 36
         val nightlyRunForVersion = (project.findProperty("nightlyRun") as String?)?.toIntOrNull() ?: 0
@@ -76,11 +76,14 @@ android {
             buildConfigField("Boolean", "CAST_AVAILABLE", "false")
         }
 
-        // GMS variant - with Google Cast support (requires Google Play Services)
+        // NetEase conversion: no Google Play Services. Kept as a foss-equivalent
+        // flavor so upstream CI task names (assembleUniversalGms*) still resolve;
+        // src/gms contains the same no-op cast stubs as src/foss.
         create("gms") {
             dimension = "variant"
-            buildConfigField("Boolean", "CAST_AVAILABLE", "true")
+            buildConfigField("Boolean", "CAST_AVAILABLE", "false")
         }
+
         
         create("universal") {
             dimension = "abi"
@@ -143,8 +146,17 @@ android {
             isShrinkResources = true
             isCrunchPngs = false
             isDebuggable = false
-            if (file("keystore/release.keystore").exists()) {
-                signingConfig = signingConfigs.getByName("release")
+            // Use release signing only when a real keystore AND passwords are
+            // present (CI Secrets). Otherwise fall back to the debug key so
+            // fork CI without secrets still produces an installable APK
+            // (signature then changes per CI run; see convx-ncm notes).
+            val releaseKeystore = file("keystore/release.keystore")
+            val hasReleaseSecrets = listOf("STORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD")
+                .all { !(localProperties.getProperty(it) ?: System.getenv(it)).isNullOrEmpty() }
+            signingConfig = if (releaseKeystore.exists() && releaseKeystore.length() > 0 && hasReleaseSecrets) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
             }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -332,9 +344,6 @@ dependencies {
     implementation(libs.nextlib.media3ext)
 
     // Google Cast - only included in GMS flavor (not available in F-Droid/FOSS builds)
-    "gmsImplementation"(libs.media3.cast)
-    "gmsImplementation"(libs.mediarouter)
-    "gmsImplementation"(libs.cast.framework)
 
     implementation(libs.room.runtime)
     implementation(libs.kuromoji.ipadic)
@@ -354,7 +363,8 @@ dependencies {
     implementation(project(":innertube"))
     implementation(project(":lyrics-data"))
     implementation(project(":integrations"))
-    implementation(project(":spotify"))
+    implementation(project(":netease"))
+    implementation("com.google.zxing:core:3.5.3")
     implementation(project(":artwork"))
     implementation(project(":network-storage"))
     implementation(project(":canvas"))

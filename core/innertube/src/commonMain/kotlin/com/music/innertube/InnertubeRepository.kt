@@ -31,7 +31,6 @@ import com.music.innertube.pages.PlaylistPage
 import com.music.innertube.pages.RelatedPage
 import com.music.innertube.pages.SearchResult
 import com.music.innertube.pages.SearchSummaryPage
-import io.ktor.client.statement.HttpResponse
 
 interface InnertubeRepository {
     var locale: YouTubeLocale
@@ -74,22 +73,22 @@ interface InnertubeRepository {
     suspend fun getChartsPage(continuation: String? = null): Result<ChartsPage>
     suspend fun musicHistory(): Result<HistoryPage>
 
-    suspend fun likeVideo(videoId: String, like: Boolean): Result<HttpResponse>
-    suspend fun likePlaylist(playlistId: String, like: Boolean): Result<HttpResponse>
-    suspend fun subscribeChannel(channelId: String, subscribe: Boolean): Result<HttpResponse>
+    suspend fun likeVideo(videoId: String, like: Boolean): Result<Unit>
+    suspend fun likePlaylist(playlistId: String, like: Boolean): Result<Unit>
+    suspend fun subscribeChannel(channelId: String, subscribe: Boolean): Result<Unit>
     suspend fun getChannelId(browseId: String): String
-    suspend fun addToPlaylist(playlistId: String, videoId: String): Result<HttpResponse>
-    suspend fun addPlaylistToPlaylist(playlistId: String, addPlaylistId: String): Result<HttpResponse>
-    suspend fun removeFromPlaylist(playlistId: String, videoId: String, setVideoId: String): Result<HttpResponse>
-    suspend fun moveSongPlaylist(playlistId: String, setVideoId: String, successorSetVideoId: String?): Result<HttpResponse>
+    suspend fun addToPlaylist(playlistId: String, videoId: String): Result<Unit>
+    suspend fun addPlaylistToPlaylist(playlistId: String, addPlaylistId: String): Result<Unit>
+    suspend fun removeFromPlaylist(playlistId: String, videoId: String, setVideoId: String): Result<Unit>
+    suspend fun moveSongPlaylist(playlistId: String, setVideoId: String, successorSetVideoId: String?): Result<Unit>
     suspend fun createPlaylist(title: String): String
-    suspend fun renamePlaylist(playlistId: String, name: String): Result<HttpResponse>
+    suspend fun renamePlaylist(playlistId: String, name: String): Result<Unit>
     suspend fun uploadCustomThumbnailLink(playlistId: String, image: ByteArray): Result<String?>
     suspend fun removeThumbnailPlaylist(playlistId: String): Result<String?>
-    suspend fun deletePlaylist(playlistId: String): Result<HttpResponse>
+    suspend fun deletePlaylist(playlistId: String): Result<Unit>
 
     suspend fun player(videoId: String, playlistId: String? = null, client: YouTubeClient, signatureTimestamp: Int? = null, poToken: String? = null): Result<PlayerResponse>
-    suspend fun registerPlayback(playlistId: String? = null, playbackTracking: String): Result<HttpResponse>
+    suspend fun registerPlayback(playlistId: String? = null, playbackTracking: String): Result<Unit>
     suspend fun next(endpoint: WatchEndpoint, continuation: String? = null): Result<NextResult>
     suspend fun lyrics(endpoint: BrowseEndpoint): Result<String?>
     suspend fun related(endpoint: BrowseEndpoint): Result<RelatedPage>

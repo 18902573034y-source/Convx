@@ -40,6 +40,7 @@ kotlin {
             api(project(":lyrics-core"))
             api(libs.kotlinx.coroutines.core)
             implementation(project(":innertube"))
+            implementation(project(":netease"))
             implementation(libs.ktor.client.core)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.kotlinx.atomicfu)

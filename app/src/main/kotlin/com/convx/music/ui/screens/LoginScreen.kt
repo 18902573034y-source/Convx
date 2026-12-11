@@ -5,65 +5,56 @@
 
 package com.convx.music.ui.screens
 
-import android.annotation.SuppressLint
-import android.webkit.CookieManager
-import android.webkit.JavascriptInterface
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import androidx.webkit.WebSettingsCompat
-import androidx.webkit.WebViewFeature
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
-import com.convx.music.ui.ios.compat.Icon
-import com.convx.music.ui.ios.compat.Text
-import com.convx.music.ui.ios.compat.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
-import com.music.innertube.YouTube
 import com.convx.music.LocalPlayerAwareWindowInsets
-import com.convx.music.R
-import com.convx.music.constants.DataSyncIdKey
-import com.convx.music.constants.InnerTubeCookieKey
 import com.convx.music.constants.SavedAccount
 import com.convx.music.constants.VisitorDataKey
-import com.convx.music.ui.component.IconButton
-import com.convx.music.ui.utils.backToMain
 import com.convx.music.ui.component.FrostedTopBar
 import com.convx.music.ui.ios.compat.AppTheme
+import com.convx.music.ui.ios.compat.Text
+import com.convx.music.ui.utils.backToMain
 import com.convx.music.utils.rememberPreference
-import com.convx.music.utils.reportException
 import com.convx.music.viewmodels.AccountSettingsViewModel
-import org.koin.androidx.compose.koinViewModel
-import kotlinx.coroutines.DelicateCoroutinesApi
+import com.convx.netease.NeteaseCrypto
+import com.convx.netease.NeteaseSession
+import com.convx.netease.QrLoginStatus
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import timber.log.Timber
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicReference
+import org.koin.androidx.compose.koinViewModel
 
 /**
- * Holds the cookie/visitorData/channel-list from a completed WebView login while
- * [ChannelPickerScreen] is on screen, when the account has more than one YouTube
- * channel. Transient, in-memory only — if the process dies mid-picker the user
- * just logs in again, same as any other interrupted login.
+ * Holds the cookie/visitorData/channel-list from a completed login while
+ * [ChannelPickerScreen] is on screen. Kept for source compatibility; the
+ * NetEase QR flow has a single account and never populates it.
  */
 object PendingChannelLogin {
     var cookie: String = ""
@@ -71,202 +62,137 @@ object PendingChannelLogin {
     var channels: List<SavedAccount> = emptyList()
 }
 
-@SuppressLint("SetJavaScriptEnabled")
-@OptIn(ExperimentalMaterial3Api::class, DelicateCoroutinesApi::class)
+/**
+ * NetEase Cloud Music QR sign-in: shows a QR code to scan with the NetEase
+ * app, polls until confirmed, then persists the session through the existing
+ * account slots (cookie + stable device id) and restarts.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoginScreen(
     navController: NavController,
 ) {
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
-    var visitorData by rememberPreference(VisitorDataKey, "")
-    var dataSyncId by rememberPreference(DataSyncIdKey, "")
-    var innerTubeCookie by rememberPreference(InnerTubeCookieKey, "")
-    var hasCompletedLogin by remember { mutableStateOf(false) }
     val accountSettingsViewModel: AccountSettingsViewModel = koinViewModel()
+    var storedDeviceId by rememberPreference(VisitorDataKey, "")
+    var qrBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var statusText by remember { mutableStateOf("正在生成二维码…") }
+    var refreshTick by remember { mutableStateOf(0) }
 
-    // Read bridge values directly; DataStore may still return blank visitorData or dataSyncId
-    // immediately after login.
-    val liveVisitorData = remember { AtomicReference("") }
-    val liveDataSyncId = remember { AtomicReference("") }
+    LaunchedEffect(refreshTick) {
+        val client = NeteaseSession.client
+        if (client.deviceId.isNullOrBlank()) {
+            client.deviceId = storedDeviceId.takeIf { it.isNotBlank() }
+                ?: NeteaseCrypto.randomHex(16)
+            storedDeviceId = client.deviceId.orEmpty()
+        }
+        val key = runCatching { NeteaseSession.api.qrLoginKey() }.getOrNull()
+        if (key == null) {
+            statusText = "二维码生成失败，检查网络后点按重试"
+            return@LaunchedEffect
+        }
+        qrBitmap = runCatching {
+            encodeQrBitmap(NeteaseSession.api.qrLoginUrl(key), sizePx = 720)
+        }.getOrNull()
+        statusText = "打开网易云音乐，扫码登录"
+        while (true) {
+            delay(2000)
+            val status = runCatching { NeteaseSession.api.qrLoginCheck(key) }
+                .getOrDefault(QrLoginStatus.UNKNOWN)
+            when (status) {
+                QrLoginStatus.WAITING_SCAN -> statusText = "打开网易云音乐，扫码登录"
+                QrLoginStatus.WAITING_CONFIRM -> statusText = "已扫码，请在手机上确认登录"
+                QrLoginStatus.EXPIRED -> {
+                    statusText = "二维码已过期，正在刷新…"
+                    refreshTick++
+                    return@LaunchedEffect
+                }
+                QrLoginStatus.SUCCESS -> {
+                    val cookie = client.cookie.orEmpty()
+                    val account = runCatching { NeteaseSession.api.account() }.getOrNull()
+                    statusText = "登录成功"
+                    accountSettingsViewModel.applyChannelAndRestart(
+                        context = context,
+                        cookie = cookie,
+                        visitorData = client.deviceId.orEmpty(),
+                        chosenDataSyncId = account?.userId?.toString().orEmpty(),
+                        allChannels = listOfNotNull(
+                            account?.let {
+                                SavedAccount(
+                                    it.userId.toString(),
+                                    it.nickname,
+                                    null,
+                                    it.avatarUrl,
+                                )
+                            },
+                        ),
+                    )
+                    return@LaunchedEffect
+                }
+                QrLoginStatus.UNKNOWN -> Unit
+            }
+        }
+    }
 
-    val webViewRef = remember { mutableStateOf<WebView?>(null) }
-    // Bound retries so accounts without a YouTube channel cannot trigger endless requests.
-    val validationAttempts = remember { AtomicInteger(0) }
-
-    // Keep Chromium's hardware surface out of Haze captures; repeated capture can blank or
-    // flicker the sign-in page.
     Column(
         modifier = Modifier.fillMaxSize().background(AppTheme.colorScheme.background),
     ) {
         FrostedTopBar(
-            title = stringResource(R.string.login),
+            title = "网易云登录",
             titleAlpha = 1f,
             onBack = navController::navigateUp,
             onBackLongClick = navController::backToMain,
         )
-        AndroidView(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
-            factory = { webViewContext ->
-                WebView(webViewContext).apply {
-                    webViewClient = object : WebViewClient() {
-                        override fun onPageFinished(view: WebView, url: String?) {
-                            loadUrl("javascript:Android.onRetrieveVisitorData(window.yt.config_.VISITOR_DATA)")
-                            loadUrl("javascript:Android.onRetrieveDataSyncId(window.yt.config_.DATASYNC_ID)")
-
-                            if (url?.startsWith("https://music.youtube.com") == true && !hasCompletedLogin) {
-                                val cookie = CookieManager.getInstance().getCookie(url) ?: return
-                                // Guest pages can set visitor cookies, so require an authenticated account.
-                                if (!cookie.hasYouTubeAccountSession()) return
-                                hasCompletedLogin = true
-
-                                coroutineScope.launch {
-                                    // Wait for bridge values instead of a fixed delay; missing values break later requests.
-                                    var waitedMs = 0
-                                    while (liveVisitorData.get().isBlank() && waitedMs < 5000) {
-                                        delay(100)
-                                        waitedMs += 100
-                                    }
-                                    val newVisitorData = liveVisitorData.get()
-                                    if (newVisitorData.isBlank()) {
-                                        Timber.e("Login: visitorData never arrived — aborting instead of storing a blank session")
-                                        hasCompletedLogin = false
-                                        return@launch
-                                    }
-
-                                    innerTubeCookie = cookie
-
-                                    YouTube.cookie = cookie
-                                    YouTube.dataSyncId = liveDataSyncId.get().ifBlank { null }
-                                    YouTube.visitorData = newVisitorData
-
-                                    Timber.d("Login: YouTube object initialized, validating...")
-
-                                    // Use channel lookup because some accounts lack accountInfo's required renderer.
-                                    // An empty channel list is valid; only a request or parse failure rejects login.
-                                    YouTube.getAccountChannels().mapCatching { raw ->
-                                        raw.mapNotNull { c ->
-                                            c.dataSyncId?.let { id ->
-                                                SavedAccount(id, c.name, c.channelHandle, c.thumbnailUrl)
-                                            }
-                                        }
-                                    }.onSuccess { channels ->
-                                        webViewRef.value?.apply {
-                                            stopLoading()
-                                            clearHistory()
-                                            clearCache(true)
-                                            clearFormData()
-                                        }
-
-                                        if (channels.size > 1) {
-                                            Timber.d("Login: ${channels.size} channels on this account, showing picker")
-                                            PendingChannelLogin.cookie = cookie
-                                            PendingChannelLogin.visitorData = newVisitorData
-                                            PendingChannelLogin.channels = channels
-                                            navController.navigate("channel_picker") {
-                                                popUpTo("login") { inclusive = true }
-                                            }
-                                        } else {
-                                            Timber.d("Login: single channel, restarting app...")
-                                            // Prefer the login-page identity; use endpoint data only if it is blank.
-                                            accountSettingsViewModel.applyChannelAndRestart(
-                                                context = context,
-                                                cookie = cookie,
-                                                visitorData = newVisitorData,
-                                                chosenDataSyncId = liveDataSyncId.get()
-                                                    .ifBlank { channels.firstOrNull()?.dataSyncId.orEmpty() },
-                                                allChannels = channels,
-                                            )
-                                        }
-                                    }.onFailure {
-                                        Timber.e(it, "Login: Authentication validation failed")
-                                        hasCompletedLogin = false // Allow retry
-                                        reportException(it)
-                                        // Resetting this flag won't rerun onPageFinished; reload to retry validation.
-                                        val attempt = validationAttempts.incrementAndGet()
-                                        if (attempt <= 3) {
-                                            android.widget.Toast.makeText(
-                                                context,
-                                                context.getString(R.string.login_validation_failed_retrying),
-                                                android.widget.Toast.LENGTH_SHORT
-                                            ).show()
-                                            webViewRef.value?.reload()
-                                        } else {
-                                            android.widget.Toast.makeText(
-                                                context,
-                                                context.getString(R.string.login_validation_failed_final),
-                                                android.widget.Toast.LENGTH_LONG
-                                            ).show()
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                .windowInsetsPadding(
+                    LocalPlayerAwareWindowInsets.current.only(
+                        WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal,
+                    ),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.padding(32.dp),
+            ) {
+                val bitmap = qrBitmap
+                if (bitmap != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(264.dp)
+                            .background(Color.White),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(
+                            bitmap = bitmap.asImageBitmap(),
+                            contentDescription = "网易云登录二维码",
+                            modifier = Modifier.size(240.dp),
+                        )
                     }
-                    settings.apply {
-                        javaScriptEnabled = true
-                        domStorageEnabled = true
-                        setSupportZoom(true)
-                        builtInZoomControls = true
-                        displayZoomControls = false
-                        // Remove WebView identifiers used by Google sign-in checks.
-                        userAgentString = userAgentString.replace("; wv", "")
-                    }
-                    if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
-                        // Empty allow-list: no origin (accounts.google.com included) gets the
-                        // X-Requested-With header at all.
-                        WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet())
-                    }
-                    addJavascriptInterface(object {
-                        @JavascriptInterface
-                        fun onRetrieveVisitorData(newVisitorData: String?) {
-                            if (!newVisitorData.isNullOrBlank() && newVisitorData != "null") {
-                                // Decode bridge values before sending them in authenticated requests.
-                                val decoded = android.net.Uri.decode(newVisitorData)
-                                liveVisitorData.set(decoded)
-                                visitorData = decoded
-                            }
-                        }
-                        @JavascriptInterface
-                        fun onRetrieveDataSyncId(newDataSyncId: String?) {
-                            // Preserve the `||` suffix because it identifies alternate channels.
-                            if (!newDataSyncId.isNullOrBlank() && newDataSyncId != "null") {
-                                val decoded = android.net.Uri.decode(newDataSyncId)
-                                liveDataSyncId.set(decoded)
-                                dataSyncId = decoded
-                            }
-                        }
-                    }, "Android")
-                    webViewRef.value = this
-                    loadUrl("https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmusic.youtube.com")
                 }
+                Spacer(modifier = Modifier.height(24.dp))
+                Text(text = statusText)
             }
-        )
-
-    }
-
-    BackHandler(enabled = webViewRef.value?.canGoBack() == true) {
-        webViewRef.value?.goBack()
+        }
     }
 }
 
-private fun String.hasYouTubeAccountSession(): Boolean {
-    if (isBlank()) return false
-    val authenticatedCookieNames = setOf(
-        "SID",
-        "HSID",
-        "SSID",
-        "APISID",
-        "SAPISID",
-        "__Secure-1PSID",
-        "__Secure-3PSID",
-        "__Secure-1PAPISID",
-        "__Secure-3PAPISID",
-    )
-    return split(';').any { part ->
-        part.trim().substringBefore('=') in authenticatedCookieNames
+private fun encodeQrBitmap(content: String, sizePx: Int): Bitmap {
+    val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx)
+    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    for (x in 0 until sizePx) {
+        for (y in 0 until sizePx) {
+            bitmap.setPixel(
+                x,
+                y,
+                if (matrix.get(x, y)) android.graphics.Color.BLACK
+                else android.graphics.Color.WHITE,
+            )
+        }
     }
+    return bitmap
 }

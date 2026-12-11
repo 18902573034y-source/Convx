@@ -76,8 +76,6 @@ import com.convx.music.ui.screens.settings.GlassEffectSettings
 import com.convx.music.ui.screens.settings.PlayerThemeScreen
 import com.convx.music.ui.screens.settings.BackupAndRestore
 import com.convx.music.ui.screens.settings.CrashLogsSettingsScreen
-import com.convx.music.ui.screens.settings.SpotifyScreen
-import com.convx.music.viewmodels.SpotifyImportViewModel
 import com.convx.music.ui.screens.settings.ContentSettings
 import com.convx.music.ui.screens.settings.DiscordLoginScreen
 import com.convx.music.ui.screens.settings.PlayerSettings
@@ -617,10 +615,6 @@ fun NavGraphBuilder.navigationBuilder(
 
     sharedComposable("settings/help/crash_logs") {
         CrashLogsSettingsScreen(navController)
-    }
-
-    sharedComposable("settings/spotify") {
-        SpotifyScreen(navController, scrollBehavior)
     }
 
     sharedComposable(

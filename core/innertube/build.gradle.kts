@@ -20,7 +20,6 @@ kotlin {
             dependsOn(getByName("commonMain"))
             dependencies {
                 implementation(libs.ktor.client.okhttp)
-                implementation(libs.newpipeextractor)
             }
         }
         val iosMain = create("iosMain") {
@@ -32,6 +31,7 @@ kotlin {
             api(project(":catalog-core"))
             api(project(":library-core"))
             api(project(":playback-core"))
+            api(project(":netease"))
             api(libs.ktor.client.core)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.ktor.client.content.negotiation)

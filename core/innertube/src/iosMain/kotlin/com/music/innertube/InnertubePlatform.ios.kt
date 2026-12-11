@@ -8,10 +8,10 @@ internal actual fun createInnertubeHttpClientEngine(settings: InnertubeNetworkSe
 
 internal actual object PlatformStreamResolver {
     actual suspend fun signatureTimestamp(videoId: String): Result<Int> =
-        IosPlayerScriptResolver.signatureTimestamp(videoId)
+        Result.failure(UnsupportedOperationException("NetEase build"))
 
     actual suspend fun streamUrl(format: PlayerResponse.StreamingData.Format, videoId: String): String? =
-        IosPlayerScriptResolver.streamUrl(format, videoId)
+        null
 
     actual suspend fun newPipePlayer(videoId: String): List<Pair<Int, String>> = emptyList()
 }

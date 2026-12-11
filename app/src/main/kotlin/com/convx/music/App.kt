@@ -83,7 +83,6 @@ class App : Application(), SingletonImageLoader.Factory {
         val appKoin = GlobalContext.get()
         applicationScope = appKoin.get()
         networkRepository = ValueProvider { appKoin.get() }
-        com.music.spotify.SpotifyAuth.initialize(this)
         // The recovery activity runs in its own process. Do not reopen the database,
         // preferences, native caches or playback integrations that may have crashed.
         val processName = if (Build.VERSION.SDK_INT >= 28) {
@@ -134,6 +133,10 @@ class App : Application(), SingletonImageLoader.Factory {
         // authSeed() provides this synchronous read.
         YouTube.cookie = authSeed(InnerTubeCookieKey)
         YouTube.visitorData = authSeed(VisitorDataKey)
+        // NetEase session: cookie rides the legacy cookie slot, the stable
+        // device id rides the legacy visitorData slot.
+        com.convx.netease.NeteaseSession.client.deviceId =
+            authSeed(VisitorDataKey)?.takeIf { it.isNotBlank() }
         YouTube.dataSyncId = authSeed(DataSyncIdKey)
 
         // Warm the preference mirror off Main so the first composition avoids its blocking read.
@@ -167,10 +170,6 @@ class App : Application(), SingletonImageLoader.Factory {
     internal fun initializeAfterFirstDraw() {
         if (!deferredInitializationStarted.compareAndSet(false, true)) return
         applicationScope.launch(Dispatchers.IO) {
-            val loaded = runCatching { com.music.spotify.nativecore.NativeBridge.initContext(this@App) }
-            Timber.tag("SpotifyEngine").i(
-                if (loaded.isSuccess) "native engine loaded" else "native engine unavailable: ${loaded.exceptionOrNull()}",
-            )
             com.convx.music.playback.smart.DemucsModel.autoDownloadIfWanted(this@App)
         }
     }

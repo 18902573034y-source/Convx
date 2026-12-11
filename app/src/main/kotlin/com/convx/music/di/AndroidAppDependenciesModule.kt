@@ -22,8 +22,8 @@ import com.convx.music.library.MusicLibraryRemoteDataSource
 import com.convx.music.library.MusicPlaylistRemoteDataSource
 import com.music.innertube.InnertubeRepository
 import com.music.innertube.YouTube
-import com.music.innertube.library.InnertubeMusicLibraryDataSource
-import com.music.innertube.library.InnertubeMusicPlaylistDataSource
+import com.convx.netease.NeteaseMusicLibraryDataSource
+import com.convx.netease.NeteaseMusicPlaylistDataSource
 import com.convx.music.library.DataStorePlaylistDisplayPreferencesRepository
 import com.convx.music.library.DataStorePendingPlaylistDeletionRepository
 import com.convx.music.library.PendingPlaylistDeletionRepository
@@ -67,8 +67,8 @@ val androidAppDependenciesModule = module {
     single<DatabaseDao> { get<InternalDatabase>().dao }
     // Must be the signed-in global client; a new instance has no session.
     single<InnertubeRepository> { YouTube }
-    single<MusicLibraryRemoteDataSource> { InnertubeMusicLibraryDataSource(get()) }
-    single<MusicPlaylistRemoteDataSource> { InnertubeMusicPlaylistDataSource(get()) }
+    single<MusicLibraryRemoteDataSource> { NeteaseMusicLibraryDataSource() }
+    single<MusicPlaylistRemoteDataSource> { NeteaseMusicPlaylistDataSource() }
     single<DatabaseProvider> { StandaloneDatabaseProvider(androidContext()) }
     single<SimpleCache>(named("playerCache")) {
         val context: Context = androidContext()

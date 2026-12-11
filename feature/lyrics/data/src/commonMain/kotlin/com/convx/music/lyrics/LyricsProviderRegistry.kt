@@ -7,6 +7,7 @@ package com.convx.music.lyrics
 
 object LyricsProviderRegistry {
     private val providers = listOf(
+        NeteaseLyricsProvider,
         YouTubeSubtitleLyricsProvider,
         YouTubeLyricsProvider,
     ).plus(BitChordLyricsProviders.all).associateBy(LyricsProvider::id)
@@ -33,6 +34,7 @@ object LyricsProviderRegistry {
     // Word timing providers lead so the default renderer receives real word
     // timestamps. The saved order always takes precedence over this default.
     fun getDefaultProviderOrder(): List<String> = listOf(
+        "NetEaseCloudMusic",
         "LrcRed",
         "BiniLyrics",
         "BetterLyrics",
