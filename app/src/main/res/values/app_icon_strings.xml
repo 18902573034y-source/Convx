@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_icon_white_pattern">白底黑纹</string>
+    <string name="app_icon_black_pattern">黑底白纹</string>
+    <string name="app_icon_black_disc">黑底白圆盘</string>
+</resources>

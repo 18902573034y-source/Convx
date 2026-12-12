@@ -8,6 +8,7 @@ package com.convx.music.utils
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import com.convx.music.R
@@ -15,41 +16,40 @@ import com.convx.music.WelcomeActivity
 
 /**
  * Launcher icon aliases; one is enabled at a time and the selection is mirrored in DataStore.
- * [previewRes] is the foreground layer shown over [R.color.ic_launcher_tile] in the picker.
+ * [previewRes] is the foreground layer shown over [previewBgRes] in the picker.
  */
 enum class AppIcon(
     val id: String,
     val alias: String,
     @DrawableRes val previewRes: Int,
+    @ColorRes val previewBgRes: Int,
     @StringRes val labelRes: Int,
 ) {
-    WHITE("white", ".LauncherWhite", R.drawable.ic_ncm_foreground, R.string.app_icon_white),
-    AZURE("azure", ".LauncherAzure", R.drawable.ic_ncm_foreground, R.string.app_icon_azure),
-    SKY("sky", ".LauncherSky", R.drawable.ic_ncm_foreground, R.string.app_icon_sky),
-    TEAL("teal", ".LauncherTeal", R.drawable.ic_ncm_foreground, R.string.app_icon_teal),
-    SLATE("slate", ".LauncherSlate", R.drawable.ic_ncm_foreground, R.string.app_icon_slate),
-    SILVER("silver", ".LauncherSilver", R.drawable.ic_ncm_foreground, R.string.app_icon_silver),
-    PERIWINKLE(
-        "periwinkle",
-        ".LauncherPeriwinkle",
-        R.drawable.ic_ncm_foreground,
-        R.string.app_icon_periwinkle,
+    WHITE_PATTERN(
+        "white_pattern",
+        ".LauncherWhitePattern",
+        R.drawable.ic_ncm_fg_black,
+        R.color.ic_launcher_bg_white,
+        R.string.app_icon_white_pattern,
     ),
-    VIOLET("violet", ".LauncherViolet", R.drawable.ic_ncm_foreground, R.string.app_icon_violet),
-    MIDNIGHT(
-        "midnight",
-        ".LauncherMidnight",
-        R.drawable.ic_ncm_foreground,
-        R.string.app_icon_midnight,
+    BLACK_PATTERN(
+        "black_pattern",
+        ".LauncherBlackPattern",
+        R.drawable.ic_ncm_fg_white,
+        R.color.ic_launcher_bg_black,
+        R.string.app_icon_black_pattern,
     ),
-    MAUVE("mauve", ".LauncherMauve", R.drawable.ic_ncm_foreground, R.string.app_icon_mauve),
-    ROSE("rose", ".LauncherRose", R.drawable.ic_ncm_foreground, R.string.app_icon_rose),
-    COPPER("copper", ".LauncherCopper", R.drawable.ic_ncm_foreground, R.string.app_icon_copper),
-    RUST("rust", ".LauncherRust", R.drawable.ic_ncm_foreground, R.string.app_icon_rust),
+    BLACK_DISC(
+        "black_disc",
+        ".LauncherBlackDisc",
+        R.drawable.ic_ncm_fg_disc,
+        R.color.ic_launcher_bg_black,
+        R.string.app_icon_black_disc,
+    ),
     ;
 
     companion object {
-        val DEFAULT = WHITE
+        val DEFAULT = WHITE_PATTERN
 
         fun fromId(id: String?): AppIcon = entries.firstOrNull { it.id == id } ?: DEFAULT
 
